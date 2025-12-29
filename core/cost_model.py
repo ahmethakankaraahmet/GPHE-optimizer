@@ -6,6 +6,7 @@
 from data.cost_parameters import (
     COST_PER_PLATE,
     BASE_FRAME_COST,
+    FRAME_COST_PER_PLATE,
     GASKET_COST_PER_PLATE,
     NOZZLE_COST_PER_INCH,
     DISCOUNT_RATE,
@@ -31,7 +32,7 @@ def calculate_material_cost(N_plates, plate_size, D_p_inches):
     cost_gaskets = N_plates * GASKET_COST_PER_PLATE
     cost_nozzles = 4 * NOZZLE_COST_PER_INCH * D_p_inches
     
-    material_cost = cost_plates + BASE_FRAME_COST + cost_gaskets + cost_nozzles
+    material_cost = cost_plates + BASE_FRAME_COST + FRAME_COST_PER_PLATE * N_plates +cost_gaskets + cost_nozzles
     
     return material_cost
 

@@ -243,22 +243,22 @@ def plot_parametric_analysis(
     fig.suptitle(f'Parametric Analysis for {base_config.ID}', fontsize=16, fontweight='bold')
     
     # Plot 1: Q_actual vs Phi
-    plot_heat_duty_vs_param(phi_results, 'Phi', axes[0, 0], inputs.Q_required)
+    plot_heat_duty_vs_param(phi_results, 'Surface Enlargement', axes[0, 0], inputs.Q_required)
     
     # Plot 2: Q_actual vs Beta
-    plot_heat_duty_vs_param(beta_results, 'Beta', axes[0, 1], inputs.Q_required)
+    plot_heat_duty_vs_param(beta_results, 'Chevron Angle', axes[0, 1], inputs.Q_required)
     
     # Plot 3: Q_actual vs N_plates
-    plot_heat_duty_vs_param(nplates_results, 'N_plates', axes[0, 2], inputs.Q_required)
+    plot_heat_duty_vs_param(nplates_results, 'Number of Plates', axes[0, 2], inputs.Q_required)
     
     # Plot 4: ΔP vs Phi
-    plot_pressure_drop_vs_param(phi_results, 'Phi', axes[1, 0], inputs)
+    plot_pressure_drop_vs_param(phi_results, 'Surface Enlargement', axes[1, 0], inputs)
     
     # Plot 5: ΔP vs Beta
-    plot_pressure_drop_vs_param(beta_results, 'Beta', axes[1, 1], inputs)
+    plot_pressure_drop_vs_param(beta_results, 'Chevron Angle', axes[1, 1], inputs)
     
     # Plot 6: ΔP vs N_plates
-    plot_pressure_drop_vs_param(nplates_results, 'N_plates', axes[1, 2], inputs)
+    plot_pressure_drop_vs_param(nplates_results, 'Number of Plates', axes[1, 2], inputs)
     
     plt.tight_layout()
     
