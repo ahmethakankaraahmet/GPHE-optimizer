@@ -10,6 +10,7 @@ from optimization.multi_mode import (
     optimize_mode_3_weighted
 )
 from analysis.sensitivity import perform_sensitivity_analysis
+from analysis.parametric_plots import plot_parametric_analysis  # NEW!
 from output.report_generator import generate_console_report, export_to_csv
 
 def main():
@@ -122,7 +123,16 @@ def main():
     print("=" * 80)
     
     generate_console_report(best, inputs)
-    
+
+    # ===== PARAMETRIC PLOTS =====
+    run_parametric = input("\nGenerate parametric plots? [Y/n]: ").lower() != 'n'
+
+    if run_parametric:
+        try:
+            plot_parametric_analysis(best, catalog, inputs, save_path='.')
+        except Exception as e:
+            print(f"\n✗ Error: {e}")
+        
     # ===== SENSITIVITY ANALYSIS =====
     run_sensitivity = input("\nRun sensitivity analysis? [Y/n]: ").lower() != 'n'
     

@@ -1,8 +1,8 @@
-"""Parametric analysis plots for selected geometry"""
+"""Parametric analysis plots for selected geometry - INTEGRATED WITH YOUR CODE"""
 
 import matplotlib.pyplot as plt
 import numpy as np
-from typing import List, Dict, Tuple
+from typing import List, Dict
 from core.data_structures import PlateConfiguration, ThermalInputs, DesignSolution
 from core.design_evaluator import evaluate_design
 
@@ -52,23 +52,154 @@ def filter_variations(
     return variations
 
 
+def analyze_variations(
+    variations: List[PlateConfiguration],
+    inputs: ThermalInputs,
+    param_name: str
+) -> Dict:
+    """
+    Evaluate all variations and collect results
+    
+    Returns dict with:
+        - param_values: list of parameter values
+        - Q_actual: list of heat duties (kW)
+        - delta_p_hot: list of hot side pressure drops (kPa)
+        - delta_p_cold: list of cold side pressure drops (kPa)
+        - delta_p_total: list of total pressure drops (kPa)
+        - feasible: list of feasibility flags
+    """
+    if not variations:
+        return {
+            'param_values': [],
+            'Q_actual': [],
+            'delta_p_hot': [],
+            'delta_p_cold': [],
+            'delta_p_total': [],
+            'feasible': []
+        }
+    
+    results = {
+        'param_values': [],
+        'Q_actual': [],
+        'delta_p_hot': [],
+        'delta_p_cold': [],
+        'delta_p_total': [],
+        'feasible': []
+    }
+    
+    for config in variations:
+        # Get parameter value
+        if param_name == 'Phi':
+            param_val = config.Phi
+        elif param_name == 'Beta':
+            param_val = config.Beta
+        elif param_name == 'N_plates':
+            param_val = config.N_plates
+        elif param_name == 'b':
+            param_val = config.b * 1000  # Convert to mm
+        else:
+            continue
+        
+        # Evaluate design
+        try:
+            solution = evaluate_design(config, inputs)
+            
+            # Collect results
+            results['param_values'].append(param_val)
+            results['Q_actual'].append(solution.Q_actual / 1000)  # Convert to kW
+            results['delta_p_hot'].append(solution.delta_p_hot / 1000)  # Convert to kPa
+            results['delta_p_cold'].append(solution.delta_p_cold / 1000)  # Convert to kPa
+            results['delta_p_total'].append(
+                (solution.delta_p_hot + solution.delta_p_cold) / 1000  # Convert to kPa
+            )
+            results['feasible'].append(solution.feasible)
+        except Exception as e:
+            # Skip configurations that cause errors
+            print(f"  Warning: Could not evaluate {param_name}={param_val}: {e}")
+            continue
+    
+    # Sort by parameter value
+    if results['param_values']:
+        sorted_indices = np.argsort(results['param_values'])
+        for key in results:
+            results[key] = [results[key][i] for i in sorted_indices]
+    
+    return results
+
+
+def plot_heat_duty_vs_param(results: Dict, param_name: str, ax, Q_required: float):
+    """Plot Q_actual vs parameter"""
+    if not results['param_values']:
+        ax.text(0.5, 0.5, f'No {param_name} variations found',
+                ha='center', va='center', transform=ax.transAxes)
+        ax.set_title(f'Heat Duty vs {param_name}')
+        return
+    
+    param_vals = results['param_values']
+    Q_actual = results['Q_actual']
+    
+    # Plot all points the same way (no feasibility classification)
+    ax.plot(param_vals, Q_actual, 'o-', color='steelblue', 
+            linewidth=2, markersize=8, label='Heat Duty')
+    
+    # Add Q_required line
+    ax.axhline(y=Q_required/1000, color='red', linestyle='--', 
+               linewidth=2, label='Q_required')
+    
+    ax.set_xlabel(param_name, fontsize=12, fontweight='bold')
+    ax.set_ylabel('Heat Duty (kW)', fontsize=12, fontweight='bold')
+    ax.set_title(f'Heat Duty vs {param_name}', fontsize=14, fontweight='bold')
+    ax.legend(fontsize=10)
+    ax.grid(True, alpha=0.3)
+
+
+def plot_pressure_drop_vs_param(results: Dict, param_name: str, ax, inputs: ThermalInputs):
+    """Plot ΔP_hot and ΔP_cold vs parameter (separate lines)"""
+    if not results['param_values']:
+        ax.text(0.5, 0.5, f'No {param_name} variations found',
+                ha='center', va='center', transform=ax.transAxes)
+        ax.set_title(f'Pressure Drop vs {param_name}')
+        return
+    
+    param_vals = results['param_values']
+    delta_p_hot = results['delta_p_hot']
+    delta_p_cold = results['delta_p_cold']
+    
+    # Plot hot and cold pressure drops separately
+    ax.plot(param_vals, delta_p_hot, 'o-', color='#E74C3C', 
+            linewidth=2, markersize=8, label='ΔP_hot')
+    ax.plot(param_vals, delta_p_cold, 's-', color='#3498DB',
+            linewidth=2, markersize=8, label='ΔP_cold')
+    
+    # Add constraint lines
+    ax.axhline(y=inputs.delta_p_max_hot / 1000, color='#E74C3C', linestyle='--', 
+               linewidth=1.5, alpha=0.7, label='ΔP_hot limit')
+    ax.axhline(y=inputs.delta_p_max_cold / 1000, color='#3498DB', linestyle='--',
+               linewidth=1.5, alpha=0.7, label='ΔP_cold limit')
+    
+    ax.set_xlabel(param_name, fontsize=12, fontweight='bold')
+    ax.set_ylabel('Pressure Drop (kPa)', fontsize=12, fontweight='bold')
+    ax.set_title(f'Pressure Drop vs {param_name}', fontsize=14, fontweight='bold')
+    ax.legend(fontsize=10)
+    ax.grid(True, alpha=0.3)
+
+
 def plot_parametric_analysis(
     optimal_solution: DesignSolution,
     catalog: List[PlateConfiguration],
     inputs: ThermalInputs,
-    save_path: str = '/mnt/user-data/outputs'
+    save_path: str = '.'
 ):
     """
     Generate parametric analysis plots for optimal geometry
     
-    Creates 7 plots showing how performance varies with Phi, Beta, N_plates:
-    1. Q_actual vs Phi
-    2. Q_actual vs Beta  
-    3. Q_actual vs N_plates
+    Creates 6 plots showing how performance varies with Phi, Beta, N_plates:
+    1. Heat Duty vs Phi
+    2. Heat Duty vs Beta  
+    3. Heat Duty vs N_plates
     4. ΔP_total vs Phi
     5. ΔP_total vs Beta
     6. ΔP_total vs N_plates
-    7. Summary figure (2×3 subplots)
     
     Args:
         optimal_solution: The optimal design found
@@ -89,16 +220,19 @@ def plot_parametric_analysis(
     # ===== ANALYZE PHI VARIATIONS =====
     print("\n[1/3] Analyzing Phi variations...")
     phi_variations = filter_variations(catalog, base_config, 'Phi')
+    print(f"  Found {len(phi_variations)} Phi variations")
     phi_results = analyze_variations(phi_variations, inputs, 'Phi')
     
     # ===== ANALYZE BETA VARIATIONS =====
     print("[2/3] Analyzing Beta variations...")
     beta_variations = filter_variations(catalog, base_config, 'Beta')
+    print(f"  Found {len(beta_variations)} Beta variations")
     beta_results = analyze_variations(beta_variations, inputs, 'Beta')
     
     # ===== ANALYZE N_PLATES VARIATIONS =====
     print("[3/3] Analyzing N_plates variations...")
     nplates_variations = filter_variations(catalog, base_config, 'N_plates')
+    print(f"  Found {len(nplates_variations)} N_plates variations")
     nplates_results = analyze_variations(nplates_variations, inputs, 'N_plates')
     
     # ===== GENERATE PLOTS =====
@@ -138,139 +272,3 @@ def plot_parametric_analysis(
     print("\n" + "="*80)
     print("PARAMETRIC ANALYSIS COMPLETE")
     print("="*80)
-
-
-def analyze_variations(
-    variations: List[PlateConfiguration],
-    inputs: ThermalInputs,
-    param_name: str
-) -> Dict:
-    """
-    Evaluate all variations and collect results
-    
-    Returns dict with:
-        - param_values: list of parameter values
-        - Q_actual: list of heat duties (W)
-        - delta_p_total: list of total pressure drops (Pa)
-        - feasible: list of feasibility flags
-    """
-    if not variations:
-        return {
-            'param_values': [],
-            'Q_actual': [],
-            'delta_p_total': [],
-            'feasible': []
-        }
-    
-    results = {
-        'param_values': [],
-        'Q_actual': [],
-        'delta_p_total': [],
-        'feasible': []
-    }
-    
-    for config in variations:
-        # Get parameter value
-        if param_name == 'Phi':
-            param_val = config.Phi
-        elif param_name == 'Beta':
-            param_val = config.Beta
-        elif param_name == 'N_plates':
-            param_val = config.N_plates
-        elif param_name == 'b':
-            param_val = config.b * 1000  # Convert to mm
-        else:
-            continue
-        
-        # Evaluate design
-        solution = evaluate_design(config, inputs)
-        
-        # Collect results
-        results['param_values'].append(param_val)
-        results['Q_actual'].append(solution.Q_actual / 1000)  # Convert to kW
-        results['delta_p_total'].append(
-            (solution.delta_p_hot + solution.delta_p_cold) / 1000  # Convert to kPa
-        )
-        results['feasible'].append(solution.feasible)
-    
-    # Sort by parameter value
-    sorted_indices = np.argsort(results['param_values'])
-    for key in results:
-        results[key] = [results[key][i] for i in sorted_indices]
-    
-    return results
-
-
-def plot_heat_duty_vs_param(results: Dict, param_name: str, ax, Q_required: float):
-    """Plot Q_actual vs parameter"""
-    if not results['param_values']:
-        ax.text(0.5, 0.5, f'No {param_name} variations found',
-                ha='center', va='center', transform=ax.transAxes)
-        ax.set_title(f'Heat Duty vs {param_name}')
-        return
-    
-    param_vals = results['param_values']
-    Q_actual = results['Q_actual']
-    feasible = results['feasible']
-    
-    # Split into feasible and infeasible
-    feasible_params = [p for p, f in zip(param_vals, feasible) if f]
-    feasible_Q = [q for q, f in zip(Q_actual, feasible) if f]
-    infeasible_params = [p for p, f in zip(param_vals, feasible) if not f]
-    infeasible_Q = [q for q, f in zip(Q_actual, feasible) if not f]
-    
-    # Plot
-    if feasible_params:
-        ax.plot(feasible_params, feasible_Q, 'o-', color='green', 
-                linewidth=2, markersize=8, label='Feasible')
-    if infeasible_params:
-        ax.plot(infeasible_params, infeasible_Q, 'x--', color='red',
-                linewidth=2, markersize=8, label='Infeasible')
-    
-    # Add Q_required line
-    ax.axhline(y=Q_required/1000, color='blue', linestyle=':', 
-               linewidth=2, label='Q_required')
-    
-    ax.set_xlabel(param_name, fontsize=12, fontweight='bold')
-    ax.set_ylabel('Heat Duty (kW)', fontsize=12, fontweight='bold')
-    ax.set_title(f'Heat Duty vs {param_name}', fontsize=14, fontweight='bold')
-    ax.legend(fontsize=10)
-    ax.grid(True, alpha=0.3)
-
-
-def plot_pressure_drop_vs_param(results: Dict, param_name: str, ax, inputs: ThermalInputs):
-    """Plot ΔP_total vs parameter"""
-    if not results['param_values']:
-        ax.text(0.5, 0.5, f'No {param_name} variations found',
-                ha='center', va='center', transform=ax.transAxes)
-        ax.set_title(f'Pressure Drop vs {param_name}')
-        return
-    
-    param_vals = results['param_values']
-    delta_p = results['delta_p_total']
-    feasible = results['feasible']
-    
-    # Split into feasible and infeasible
-    feasible_params = [p for p, f in zip(param_vals, feasible) if f]
-    feasible_dp = [dp for dp, f in zip(delta_p, feasible) if f]
-    infeasible_params = [p for p, f in zip(param_vals, feasible) if not f]
-    infeasible_dp = [dp for dp, f in zip(delta_p, feasible) if not f]
-    
-    # Plot
-    if feasible_params:
-        ax.plot(feasible_params, feasible_dp, 'o-', color='green',
-                linewidth=2, markersize=8, label='Feasible')
-    if infeasible_params:
-        ax.plot(infeasible_params, infeasible_dp, 'x--', color='red',
-                linewidth=2, markersize=8, label='Infeasible')
-    
-    # Add constraint lines
-    max_limit = max(inputs.delta_p_max_hot, inputs.delta_p_max_cold) / 1000
-    ax.axhline(y=max_limit, color='orange', linestyle=':', 
-               linewidth=2, label='ΔP_max')
-    
-    ax.set_xlabel(param_name, fontsize=12, fontweight='bold')
-    ax.set_ylabel('Total Pressure Drop (kPa)', fontsize=12, fontweight='bold')
-    ax.set_title(f'Pressure Drop vs {param_name}', fontsize=14, fontweight='bold')
-    ax.legend(fontsize=10)
-    ax.grid(True, alpha=0.3)

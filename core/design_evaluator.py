@@ -121,7 +121,7 @@ def evaluate_design(config: PlateConfiguration, inputs: ThermalInputs) -> Design
     # Check if heat duty is satisfied
     if heat_duty_ratio < HEAT_DUTY_TOLERANCE:
         violations.append(
-            f"Heat duty insufficient: {heat_duty_ratio*100:.1f}% of required "
+            f"Heat duty insufficient: {heat_duty_ratio:.1f} of required "
             f"({Q_actual/1000:.1f} kW < {inputs.Q_required/1000:.1f} kW)"
         )
 
@@ -196,9 +196,9 @@ def evaluate_design(config: PlateConfiguration, inputs: ThermalInputs) -> Design
     
     # Check velocity constraints
     if q_hot < Q_MIN or q_hot > Q_MAX:
-        violations.append(f"v_hot ({q_hot:.2f} m/s) outside [{Q_MIN}, {Q_MAX}]")
+        violations.append(f"q_hot ({q_hot:.2f} m/s) outside [{Q_MIN}, {Q_MAX}]")
     if q_cold < Q_MIN or q_cold > Q_MAX:
-        violations.append(f"v_cold ({q_cold:.2f} m/s) outside [{Q_MIN}, {Q_MAX}]")
+        violations.append(f"q_cold ({q_cold:.2f} m/s) outside [{Q_MIN}, {Q_MAX}]")
     
     v_hot = calculate_velocity(
         inputs.m_dot_hot, N_channels, config.b, config.L_w, rho_hot_mean
