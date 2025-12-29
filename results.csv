@@ -1,0 +1,61 @@
+PARAMETER,VALUE,UNIT
+,,
+=== INPUT ===,,
+T_hot_in,60.0,°C
+T_hot_out,45.0,°C
+T_cold_in,40.0,°C
+T_cold_out,55.0,°C
+m_dot_cold,0.6312,kg/s
+m_dot_hot,0.6620868255959849,kg/s
+Q_required,39.57624,kW
+delta_p_max_hot,50.0,kPa
+delta_p_max_cold,50.0,kPa
+,,
+=== CONFIGURATION ===,,
+ID,TL6B,
+Size,small,
+L_v,0.9852,m
+L_w,0.1908,m
+Beta,30.0,deg
+b,1.8,mm
+Phi,1.25,
+Dp,50.8,mm
+t,0.5,mm
+D_h,2.88,mm
+N_plates,31,
+A_per_plate,0.222854,m²
+,,
+PERFORMANCE,
+Q_actual,48613.84,W
+heat_duty_ratio,1.2284,
+cost_total,5406.42,$
+cost_material,5280.00,$
+cost_operating_npv,126.42,$
+A_required,5.2613,m²
+A_total,6.4628,m²
+OS,112.5664,%
+U_c,3197.91,W/m²K
+U_f,1504.43,W/m²K
+R_ft,0.00035200,m²K/W
+CF,0.4704,
+h_hot,5894.74,W/m²K
+h_cold,8470.15,W/m²K
+LMTD,5.0000,K
+NTU,3.6851,
+,
+=== PRESSURE DROPS ===,,
+delta_p_hot,11.65592645210195,kPa
+delta_p_hot_channel,11.58163972142113,kPa
+delta_p_hot_port,0.07428673068082049,kPa
+delta_p_cold,9.668311053546192,kPa
+delta_p_cold_channel,9.599653400953073,kPa
+delta_p_cold_port,0.06865765259311866,kPa
+,,
+=== FLOW PARAMETERS ===,,
+v_hot,4.3897684441968166e-05,m/s
+v_cold,4.255663430420712e-05,m/s
+Re_hot,342.7216531283407,
+Re_cold,611.5634616991669,
+,,
+=== FEASIBILITY ===,,
+feasible,True,bool

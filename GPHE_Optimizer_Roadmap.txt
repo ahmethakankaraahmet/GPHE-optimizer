@@ -1,0 +1,1425 @@
+================================================================================
+GPHE OPTIMIZER - COMPREHENSIVE DEVELOPMENT ROADMAP
+================================================================================
+
+⚠️ CRITICAL ARCHITECTURAL DECISION ⚠️
+================================================================================
+N_PLATES IS PART OF THE CATALOG, NOT ITERATIVELY SOLVED
+
+In real manufacturer catalogs, each plate model comes with standard N_plates
+offerings (e.g., Alfa Laval T20 available in 20, 40, 60, 80 plates).
+
+Therefore, our catalog structure includes N_plates as a configuration parameter:
+- Synthetic catalog (Phase 1): ~2,268 configurations 
+  (geometric params × N_plates options)
+- Manufacturer catalog (Phase 2): ~500-1,000 standard configurations
+  (each with specific N_plates)
+- Continuous optimization (Phase 3): N_plates also optimized continuously
+
+This eliminates the need for iterative solving and matches real-world catalogs.
+================================================================================
+
+PROJECT OVERVIEW
+================================================================================
+
+Goal: Design wizard for Gasketed Plate Heat Exchangers (GPHE) that optimizes 
+design parameters to minimize cost while meeting thermal and hydraulic 
+constraints.
+
+Approach: Three-phase development progressing from synthetic catalog 
+optimization to continuous R&D optimization.
+
+Core Innovation: Automated catalog selection with guaranteed global optimum 
+(Phases 1-2) and theoretical limit exploration (Phase 3).
+
+
+================================================================================
+PHASE 1: CORE FUNCTIONALITY (8 WEEKS)
+================================================================================
+
+Objectives:
+- Working optimizer with synthetic catalog (324 configurations)
+- Three optimization modes (min_cost, lexicographic, weighted)
+- Brute force exhaustive search (guaranteed global optimum)
+- Automatic sensitivity analysis
+- Validation against Problem 11.2
+
+
+--------------------------------------------------------------------------------
+WEEK 1-2: FOUNDATION & DATA STRUCTURES
+--------------------------------------------------------------------------------
+
+WEEK 1: Project Setup & Core Data Structures
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Project initialization
+   - Create directory structure
+   - Set up version control (Git)
+   - Initialize Python environment
+   - Install dependencies
+
+2. Define data structures
+   - Input specification class
+   - Configuration class
+   - Result class
+   - Catalog class
+
+3. Fixed data tables
+   - Fluid properties (PG25, Water)
+   - Kumar coefficients (Table 11.6)
+   - Fouling factors
+   - Cost parameters
+
+Deliverables:
+gphe_optimizer/
+├── data/
+│   ├── __init__.py
+│   ├── fluid_properties.py      # Fixed property tables
+│   ├── kumar_coefficients.py    # Table 11.6 data
+│   ├── fouling_factors.py       # R_foul constants
+│   └── cost_parameters.py       # Material & operating cost params
+├── core/
+│   ├── __init__.py
+│   ├── data_structures.py       # Input, Config, Result classes
+│   └── constants.py             # Physical constants
+├── utils/
+│   ├── __init__.py
+│   └── validators.py            # Input validation functions
+├── tests/
+│   ├── __init__.py
+│   └── test_data_structures.py
+├── requirements.txt
+├── README.md
+└── config.py                    # Global configuration
+
+Code Specifications:
+
+# data/fluid_properties.py
+"""Fixed fluid property tables"""
+
+HOT_FLUID_PROPERTIES = {
+    'name': 'PG25',
+    'cp': 3985,              # J/kgK @ T_mean
+    'k': 0.495,              # W/mK @ T_mean
+    'mu': 1.08e-3,           # Pa·s @ T_mean
+    'Pr': 8.69,              # Calculated
+    'rho_mean': 1005.5,      # kg/m³ @ T_mean
+    'rho_inlet': 1001.2,     # kg/m³ @ 60°C
+    'rho_outlet': 1009.8,    # kg/m³ @ 45°C
+}
+
+COLD_FLUID_PROPERTIES = {
+    'name': 'Water',
+    'cp': 4180,              # J/kgK @ T_mean
+    'k': 0.640,              # W/mK @ T_mean
+    'mu': 5.77e-4,           # Pa·s @ T_mean
+    'Pr': 3.77,              # Calculated
+    'rho_mean': 988.8,       # kg/m³ @ T_mean
+    'rho_inlet': 992.2,      # kg/m³ @ 40°C
+    'rho_outlet': 985.7,     # kg/m³ @ 55°C
+}
+
+
+# data/kumar_coefficients.py
+"""Kumar correlation coefficients from Table 11.6"""
+
+KUMAR_COEFFICIENTS = {
+    # Beta = 30 degrees
+    30: {
+        'heat_transfer': {
+            (0, 10): {'Ch': 0.718, 'n': 0.349},
+            (10, float('inf')): {'Ch': 0.348, 'n': 0.663},
+        },
+        'pressure_loss': {
+            (0, 10): {'Kp': 50.000, 'm': 1.000},
+            (10, 100): {'Kp': 19.400, 'm': 0.589},
+            (100, float('inf')): {'Kp': 2.990, 'm': 0.183},
+        }
+    },
+    # Beta = 45 degrees
+    45: {
+        'heat_transfer': {
+            (0, 10): {'Ch': 0.718, 'n': 0.349},
+            (10, 100): {'Ch': 0.400, 'n': 0.598},
+            (100, float('inf')): {'Ch': 0.300, 'n': 0.663},
+        },
+        'pressure_loss': {
+            (0, 10): {'Kp': 47.000, 'm': 1.000},
+            (10, 300): {'Kp': 18.290, 'm': 0.652},
+            (300, float('inf')): {'Kp': 1.441, 'm': 0.206},
+        }
+    },
+    # Beta = 50 degrees
+    50: {
+        'heat_transfer': {
+            (0, 20): {'Ch': 0.630, 'n': 0.333},
+            (20, 300): {'Ch': 0.291, 'n': 0.591},
+            (300, float('inf')): {'Ch': 0.130, 'n': 0.732},
+        },
+        'pressure_loss': {
+            (0, 20): {'Kp': 34.000, 'm': 1.000},
+            (20, 300): {'Kp': 11.250, 'm': 0.631},
+            (300, float('inf')): {'Kp': 0.772, 'm': 0.161},
+        }
+    },
+    # Beta = 60 degrees
+    60: {
+        'heat_transfer': {
+            (0, 20): {'Ch': 0.562, 'n': 0.326},
+            (20, 400): {'Ch': 0.306, 'n': 0.529},
+            (400, float('inf')): {'Ch': 0.108, 'n': 0.703},
+        },
+        'pressure_loss': {
+            (0, 40): {'Kp': 24.000, 'm': 1.000},
+            (40, 400): {'Kp': 3.240, 'm': 0.457},
+            (400, float('inf')): {'Kp': 0.760, 'm': 0.215},
+        }
+    },
+    # Beta = 65 degrees
+    65: {
+        'heat_transfer': {
+            (0, 20): {'Ch': 0.562, 'n': 0.326},
+            (20, 500): {'Ch': 0.331, 'n': 0.503},
+            (500, float('inf')): {'Ch': 0.087, 'n': 0.718},
+        },
+        'pressure_loss': {
+            (0, 50): {'Kp': 24.000, 'm': 1.000},
+            (50, 500): {'Kp': 2.800, 'm': 0.451},
+            (500, float('inf')): {'Kp': 0.639, 'm': 0.213},
+        }
+    },
+}
+
+
+# core/data_structures.py
+"""Core data structures for GPHE optimizer"""
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+@dataclass
+class ThermalInputs:
+    """User-provided thermal specifications"""
+    T_hot_in: float        # °C
+    T_hot_out: float       # °C
+    T_cold_in: float       # °C
+    T_cold_out: float      # °C
+    m_dot_cold: float      # kg/s
+    
+    # Constraints
+    delta_p_max_hot: float    # Pa
+    delta_p_max_cold: float   # Pa
+    
+    # Calculated (not user input)
+    m_dot_hot: Optional[float] = None  # Calculated from energy balance
+    Q_required: Optional[float] = None  # Heat duty
+
+@dataclass
+class PlateConfiguration:
+    """Single plate configuration from catalog"""
+    # Identification
+    config_id: int
+    plate_size: str        # 'small', 'medium', 'large'
+    
+    # Geometry
+    L_w: float            # Plate width (m)
+    L_v: float            # Plate vertical distance (m)
+    beta: float           # Chevron angle (degrees)
+    b: float              # Plate spacing (m)
+    P_c: float            # Corrugation pitch (m)
+    phi: float            # Enlargement factor
+    D_p: float            # Port diameter (m)
+    t: float = 0.0006     # Plate thickness (m) - constant
+    N_plates: int = None  # Number of plates (odd number) - NOW PART OF CONFIG
+    
+    # Derived geometry (calculated)
+    D_h: Optional[float] = None      # Hydraulic diameter (m)
+    D_e: Optional[float] = None      # Equivalent diameter (m)
+    A_per_plate: Optional[float] = None  # Area per plate (m²)
+    A_total: Optional[float] = None      # Total effective area (m²)
+    
+    def __post_init__(self):
+        """Calculate derived geometry"""
+        self.D_h = 2 * self.b / self.phi
+        self.D_e = 2 * self.b
+        self.A_per_plate = self.L_w * self.L_v * self.phi
+        if self.N_plates is not None:
+            N_effective = self.N_plates - 2  # Exclude end plates
+            self.A_total = N_effective * self.A_per_plate
+
+@dataclass
+class DesignSolution:
+    """Complete design solution with all calculated parameters"""
+    # Configuration
+    config: PlateConfiguration
+    N_plates: int          # Total number of plates (from config, odd)
+    
+    # Performance
+    cost_total: float      # Total cost ($)
+    cost_material: float   # Material cost ($)
+    cost_operating_npv: float  # NPV of operating cost ($)
+    area_total: float      # Total heat transfer area (m²)
+    
+    # Thermal-hydraulic
+    Q_actual: float        # Actual heat duty (W)
+    Q_required: float      # Required heat duty (W)
+    heat_duty_ratio: float # Q_actual / Q_required (should be >= 0.95)
+    U_f: float            # Overall heat transfer coefficient (W/m²K)
+    h_hot: float          # Hot side heat transfer coeff (W/m²K)
+    h_cold: float         # Cold side heat transfer coeff (W/m²K)
+    LMTD: float           # Log mean temperature difference (K)
+    NTU: float            # Number of transfer units
+    
+    # Pressure drops
+    delta_p_hot: float     # Hot side total pressure drop (Pa)
+    delta_p_cold: float    # Cold side total pressure drop (Pa)
+    delta_p_hot_channel: float   # Hot side channel ΔP (Pa)
+    delta_p_hot_port: float      # Hot side port ΔP (Pa)
+    delta_p_cold_channel: float  # Cold side channel ΔP (Pa)
+    delta_p_cold_port: float     # Cold side port ΔP (Pa)
+    
+    # Flow parameters
+    v_hot: float          # Hot side velocity (m/s)
+    v_cold: float         # Cold side velocity (m/s)
+    Re_hot: float         # Hot side Reynolds number
+    Re_cold: float        # Cold side Reynolds number
+    
+    # Feasibility
+    feasible: bool        # All constraints satisfied?
+    
+    # Constraint violations (if any)
+    violations: list = field(default_factory=list)
+
+
+# utils/validators.py
+"""Input validation functions"""
+
+def validate_thermal_inputs(inputs: ThermalInputs) -> None:
+    """
+    Validate thermal inputs for physical consistency
+    
+    Raises:
+        ValueError: If inputs are invalid
+    """
+    # Check positive values
+    if inputs.m_dot_cold <= 0:
+        raise ValueError(f"Cold mass flow rate must be positive: {inputs.m_dot_cold}")
+    
+    if inputs.delta_p_max_hot <= 0 or inputs.delta_p_max_cold <= 0:
+        raise ValueError("Pressure drop limits must be positive")
+    
+    # Temperature checks
+    if inputs.T_hot_in <= inputs.T_hot_out:
+        raise ValueError(
+            f"Hot side must cool down: T_hot_in ({inputs.T_hot_in}°C) "
+            f"must be > T_hot_out ({inputs.T_hot_out}°C)"
+        )
+    
+    if inputs.T_cold_out <= inputs.T_cold_in:
+        raise ValueError(
+            f"Cold side must heat up: T_cold_out ({inputs.T_cold_out}°C) "
+            f"must be > T_cold_in ({inputs.T_cold_in}°C)"
+        )
+    
+    # Temperature cross check
+    if inputs.T_hot_in <= inputs.T_cold_out:
+        raise ValueError(
+            f"Temperature cross: T_hot_in ({inputs.T_hot_in}°C) "
+            f"must be > T_cold_out ({inputs.T_cold_out}°C)"
+        )
+    
+    if inputs.T_hot_out <= inputs.T_cold_in:
+        raise ValueError(
+            f"Temperature cross: T_hot_out ({inputs.T_hot_out}°C) "
+            f"must be > T_cold_in ({inputs.T_cold_in}°C)"
+        )
+    
+    # Temperature approach
+    delta_T1 = inputs.T_hot_in - inputs.T_cold_out
+    delta_T2 = inputs.T_hot_out - inputs.T_cold_in
+    min_approach = min(delta_T1, delta_T2)
+    
+    if min_approach < 2.0:
+        raise ValueError(
+            f"Temperature approach too small: {min_approach:.1f}°C < 2°C minimum"
+        )
+
+
+--------------------------------------------------------------------------------
+WEEK 2: Catalog Generation & Energy Balance
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Synthetic catalog generator
+   - 324 configurations (3×3×3×2×2×3)
+   - Plate dimensions for each size
+   - Save to structured format
+
+2. Energy balance calculator
+   - Calculate ṁ_hot from given parameters
+   - Validate energy balance
+   - Calculate LMTD
+
+3. Unit tests for Week 1-2
+
+Deliverables:
+
+# data/catalog_generator.py
+"""Generate synthetic catalog of plate configurations"""
+
+PLATE_SIZES = {
+    'small': {'L_w': 0.3, 'L_v': 1.0, 'cost_per_plate': 50},
+    'medium': {'L_w': 0.5, 'L_v': 1.2, 'cost_per_plate': 100},
+    'large': {'L_w': 0.8, 'L_v': 2.0, 'cost_per_plate': 200},
+}
+
+# Available N_plates for each plate size (odd numbers only)
+N_PLATES_OPTIONS = {
+    'small': [11, 21, 31, 41, 51],      # 5 options
+    'medium': [11, 21, 31, 41, 51, 61, 71],  # 7 options
+    'large': [11, 21, 31, 41, 51, 61, 71, 81, 91],  # 9 options
+}
+
+Catalog dimensions:
+- plate_size: 3 (Small, Medium, Large)
+- chevron_angle: 3 (30°, 45°, 60°)
+- plate_spacing: 3 (3mm, 4mm, 5mm)
+- corrugation_pitch: 2 (8mm, 10mm)
+- enlargement_factor: 2 (1.17, 1.22)
+- port_diameter: 3 (DN25, DN50, DN80)
+- N_plates: size-dependent (5, 7, or 9 options)
+
+Total configurations:
+- Small: 3×3×2×2×3×5 = 540
+- Medium: 3×3×2×2×3×7 = 756
+- Large: 3×3×2×2×3×9 = 972
+Total: 540 + 756 + 972 = 2,268 configurations
+
+
+# core/energy_balance.py
+"""Energy balance calculations"""
+
+def calculate_energy_balance(inputs: ThermalInputs) -> ThermalInputs:
+    """
+    Calculate hot side mass flow rate from energy balance
+    
+    Q_required = ṁ_cold × cp_cold × (T_cold_out - T_cold_in)
+    ṁ_hot = Q_required / (cp_hot × (T_hot_in - T_hot_out))
+    """
+
+def calculate_LMTD(T_h_in, T_h_out, T_c_in, T_c_out):
+    """
+    Calculate log mean temperature difference for counterflow
+    
+    ΔT₁ = T_h_in - T_c_out
+    ΔT₂ = T_h_out - T_c_in
+    LMTD = (ΔT₁ - ΔT₂) / ln(ΔT₁/ΔT₂)
+    """
+
+
+--------------------------------------------------------------------------------
+WEEK 3-4: THERMAL-HYDRAULIC CALCULATIONS
+--------------------------------------------------------------------------------
+
+WEEK 3: Heat Transfer Calculations
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Kumar correlation implementation
+   - Get coefficients based on β and Re
+   - Calculate Nusselt number
+   - Calculate heat transfer coefficients
+
+2. Reynolds number calculator
+3. Overall heat transfer coefficient
+4. Test against Problem 11.2
+
+Deliverables:
+
+# core/heat_transfer.py
+"""Heat transfer calculations using Kumar correlations"""
+
+def calculate_reynolds_number(G_c, D_h, mu):
+    """Re = G_c × D_h / μ"""
+
+def calculate_heat_transfer_coefficient(Re, Pr, k, D_h, beta):
+    """
+    Kumar correlation:
+    Nu = Ch × Re^n × Pr^(1/3)
+    h = Nu × k / D_h
+    
+    Where Ch, n from Table 11.6 based on β and Re
+    """
+
+def calculate_overall_U(h_hot, h_cold, R_foul_hot, R_foul_cold, t_plate, k_plate):
+    """
+    1/U_f = 1/h_hot + R_foul_hot + t/k_wall + R_foul_cold + 1/h_cold
+    """
+
+def calculate_channel_mass_velocity(m_dot, N_cp, b, L_w):
+    """
+    G_c = ṁ / (N_cp × A_channel)
+    where A_channel = b × L_w
+    """
+
+
+--------------------------------------------------------------------------------
+WEEK 4: Pressure Drop Calculations
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Friction factor from Kumar correlations
+2. Channel pressure drop
+3. Port pressure drop
+4. Total pressure drop
+5. Velocity calculations
+
+Deliverables:
+
+# core/pressure_drop.py
+"""Pressure drop calculations"""
+
+def calculate_friction_factor(Re, beta):
+    """
+    Kumar correlation:
+    f = Kp / Re^m
+    
+    Where Kp, m from Table 11.6 based on β and Re
+    """
+
+def calculate_channel_pressure_drop(f, L_eff, N_p, D_h, G_c, rho_mean):
+    """
+    ΔP_channel = 4f × (L_eff × N_p / D_h) × (G_c² / 2ρ)
+    
+    For single-pass: N_p = 1, L_eff = L_v
+    """
+
+def calculate_port_pressure_drop(m_dot, D_p, N_p, rho_mean):
+    """
+    G_p = ṁ / (π D_p² / 4)
+    ΔP_port = 1.4 × N_p × (G_p² / 2ρ)
+    
+    For single-pass: N_p = 1
+    """
+
+def calculate_velocity(m_dot, N_channels, b, L_w, rho):
+    """
+    v = ṁ / (ρ × N_channels × b × L_w)
+    """
+
+
+--------------------------------------------------------------------------------
+WEEK 5: DIRECT DESIGN EVALUATION & COST MODEL
+--------------------------------------------------------------------------------
+
+WEEK 5: Direct Design Evaluation (No Iteration Needed)
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Direct evaluation function (N_plates already known from catalog)
+2. Remove iterative solver (NOT NEEDED - N_plates is in catalog)
+3. Integration of all calculations
+4. Cost model implementation
+
+Deliverables:
+
+# core/direct_evaluator.py
+"""Direct design evaluation - NO iteration needed"""
+
+def evaluate_design_direct(config: PlateConfiguration, inputs: ThermalInputs):
+    """
+    Direct evaluation of a configuration
+    
+    Since N_plates is already in the catalog, we can directly:
+    1. Calculate flow distribution
+    2. Calculate heat transfer performance
+    3. Check if heat duty is satisfied
+    4. Calculate pressure drops
+    5. Calculate costs
+    
+    NO ITERATION REQUIRED!
+    
+    Args:
+        config: PlateConfiguration (includes N_plates)
+        inputs: ThermalInputs
+    
+    Returns:
+        DesignSolution with feasibility check
+    """
+    
+    # N_plates is already known from config
+    N_plates = config.N_plates
+    
+    # Calculate effective area
+    N_effective = N_plates - 2
+    A_effective = N_effective * config.A_per_plate
+    
+    # Flow distribution (single-pass)
+    N_channels = (N_plates - 1) // 2
+    N_cp = N_channels  # Single pass
+    
+    # Calculate mass velocities
+    G_c_hot = calculate_channel_mass_velocity(
+        inputs.m_dot_hot, N_cp, config.b, config.L_w
+    )
+    G_c_cold = calculate_channel_mass_velocity(
+        inputs.m_dot_cold, N_cp, config.b, config.L_w
+    )
+    
+    # Reynolds numbers
+    Re_hot = calculate_reynolds_number(G_c_hot, config.D_h, mu_hot)
+    Re_cold = calculate_reynolds_number(G_c_cold, config.D_h, mu_cold)
+    
+    # Heat transfer coefficients (Kumar)
+    h_hot = calculate_heat_transfer_coefficient(
+        Re_hot, Pr_hot, k_hot, config.D_h, config.beta
+    )
+    h_cold = calculate_heat_transfer_coefficient(
+        Re_cold, Pr_cold, k_cold, config.D_h, config.beta
+    )
+    
+    # Overall U
+    U_f = calculate_overall_U(h_hot, h_cold, R_FOUL, R_FOUL, config.t, K_PLATE)
+    
+    # LMTD
+    LMTD = calculate_LMTD(
+        inputs.T_hot_in, inputs.T_hot_out,
+        inputs.T_cold_in, inputs.T_cold_out
+    )
+    
+    # Actual heat duty provided by this configuration
+    Q_actual = U_f * A_effective * LMTD
+    
+    # Check if heat duty requirement is satisfied
+    heat_duty_satisfied = (Q_actual >= inputs.Q_required * 0.95)  # 95% tolerance
+    
+    # Continue with pressure drops, costs, etc...
+    # (Same as before)
+    
+    # Feasibility check includes:
+    # - Heat duty satisfied
+    # - Pressure drops within limits
+    # - Velocities in range
+    # - Reynolds > 400
+    
+    return solution
+
+
+# core/cost_model.py
+"""Cost calculation functions"""
+
+def calculate_material_cost(N_plates, plate_size, D_p_inches):
+    """
+    Material cost = 
+      N_plates × cost_per_plate[size] +
+      base_frame_cost +
+      N_plates × gasket_cost_per_plate +
+      4 × nozzle_cost_per_inch × D_p_inches
+    """
+
+def calculate_operating_cost_npv(delta_p_hot, delta_p_cold, 
+                                  m_dot_hot, m_dot_cold,
+                                  rho_hot, rho_cold):
+    """
+    Operating cost NPV:
+    
+    1. Pumping power (W):
+       P_pump = (ṁ_h × ΔP_h)/(ρ_h × η) + (ṁ_c × ΔP_c)/(ρ_c × η)
+    
+    2. Annual cost ($):
+       Annual = (P_pump/1000) × 8000 hrs/yr × $0.10/kWh
+    
+    3. NPV factor:
+       r = 0.08 (8% discount rate)
+       n = 15 years
+       NPV_factor = (1 - (1+r)^(-n)) / r = 8.559
+    
+    4. NPV operating:
+       NPV = Annual × NPV_factor
+    """
+
+def calculate_total_cost(material_cost, npv_operating):
+    """Total = Material + NPV_operating"""
+
+
+# data/cost_parameters.py
+"""Fixed cost parameters"""
+
+COST_PER_PLATE = {
+    'small': 50,      # $
+    'medium': 100,    # $
+    'large': 200,     # $
+}
+
+BASE_FRAME_COST = 2000         # $
+GASKET_COST_PER_PLATE = 30     # $
+NOZZLE_COST_PER_INCH = 100     # $ per inch diameter
+
+# Operating cost parameters (all fixed)
+DISCOUNT_RATE = 0.08           # 8% annual
+ELECTRICITY_COST = 0.10        # $/kWh
+OPERATING_HOURS_PER_YEAR = 8000  # hrs/year
+LIFETIME_YEARS = 15            # years
+PUMP_EFFICIENCY = 0.75         # 75%
+
+# Plate material
+K_PLATE_TITANIUM = 20.0        # W/mK
+
+
+# data/fouling_factors.py
+"""Fouling resistance constants"""
+
+R_FOUL = 0.000176  # m²K/W (TEMA Standard, same for both sides)
+
+
+--------------------------------------------------------------------------------
+WEEK 6: DESIGN EVALUATOR & OPTIMIZATION
+--------------------------------------------------------------------------------
+
+WEEK 6: Complete Design Evaluator
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Integrate all calculations into single evaluator
+2. Constraint checking
+3. Brute force optimizer for Mode 1 (min_cost)
+4. Test on synthetic catalog
+
+Deliverables:
+
+# core/design_evaluator.py
+"""Complete design evaluation for a given configuration"""
+
+# Constraint limits
+V_MIN = 0.3  # m/s
+V_MAX = 3.0  # m/s
+RE_MIN = 400  # Minimum Reynolds to avoid deep laminar
+
+def evaluate_design(config: PlateConfiguration, inputs: ThermalInputs):
+    """
+    Complete evaluation workflow (DIRECT - NO ITERATION):
+    
+    1. N_plates already known from config
+    2. Calculate flow distribution (N_channels, N_cp)
+    3. Calculate mass velocities (G_c)
+    4. Calculate Reynolds numbers
+    5. Calculate heat transfer coefficients (Kumar)
+    6. Calculate overall U
+    7. Calculate heat transfer area
+    8. Calculate LMTD, NTU, Q_actual
+    9. Check if Q_actual >= Q_required (heat duty satisfied?)
+    10. Calculate friction factors (Kumar)
+    11. Calculate pressure drops (channel + port)
+    12. Calculate velocities
+    13. Calculate costs (material + NPV)
+    14. Check all constraints:
+        - Heat duty satisfied (Q_actual >= 0.95 × Q_required)
+        - ΔP_hot ≤ limit
+        - ΔP_cold ≤ limit
+        - 0.3 ≤ v_hot ≤ 3.0
+        - 0.3 ≤ v_cold ≤ 3.0
+        - Re_hot ≥ 400
+        - Re_cold ≥ 400
+    15. Determine feasibility
+    
+    Returns: DesignSolution (with all parameters)
+    """
+
+
+# optimization/brute_force.py
+"""Brute force optimization over catalog"""
+
+def optimize_brute_force(catalog, inputs, objective='cost'):
+    """
+    Exhaustive search:
+    
+    1. Loop through ALL ~2,268 configurations
+    2. Evaluate each configuration (DIRECT - no iteration)
+    3. Collect feasible solutions
+    4. Select best based on objective:
+       - 'cost': min(cost_total)
+       - 'area': min(area_total)
+    
+    Returns: (best_solution, all_feasible_solutions)
+    
+    Runtime: ~1-3 minutes for 2,268 configs
+    Still fast enough for brute force!
+    """
+
+
+--------------------------------------------------------------------------------
+WEEK 7: OPTIMIZATION MODES & SENSITIVITY ANALYSIS
+--------------------------------------------------------------------------------
+
+WEEK 7: Multi-Mode Optimization & Sensitivity
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Implement Mode 2 (Lexicographic)
+2. Implement Mode 3 (Weighted)
+3. Sensitivity analysis module
+4. User interface (console)
+
+Deliverables:
+
+# optimization/multi_mode.py
+"""Multi-mode optimization"""
+
+def optimize_mode_1_min_cost(catalog, inputs):
+    """
+    Mode 1: Minimize total cost
+    
+    Simply calls brute_force with objective='cost'
+    """
+
+def optimize_mode_2_lexicographic(catalog, inputs, tolerance=0.10):
+    """
+    Mode 2: Lexicographic (cost-first, then compactness)
+    
+    Stage 1: Find minimum cost
+      best_cost, all_feasible = brute_force(objective='cost')
+      min_cost = best_cost.cost_total
+    
+    Stage 2: Minimize area within cost constraint
+      max_cost = min_cost × (1 + tolerance)  # Default: 10%
+      cost_constrained = filter(cost ≤ max_cost)
+      best = min(cost_constrained, key=area)
+    
+    Returns: best solution + comparison with baseline
+    """
+
+def optimize_mode_3_weighted(catalog, inputs, lambda_area=None):
+    """
+    Mode 3: Weighted multi-objective
+    
+    1. Get baseline (min cost) to calculate default λ:
+       λ_default = baseline_cost / baseline_area
+    
+    2. Use user-specified λ or default
+    
+    3. Calculate weighted objective for all feasible:
+       weighted_obj = cost + λ × area
+    
+    4. Select best: min(weighted_obj)
+    
+    Returns: best solution + comparison with baseline
+    """
+
+
+# analysis/sensitivity.py
+"""Sensitivity analysis"""
+
+SENSITIVITY_PARAMETERS = {
+    'm_dot_cold': [-0.10, +0.10],  # ±10%
+    'T_hot_in': [-5, +5],           # ±5°C
+    'T_hot_out': [-5, +5],
+    'T_cold_in': [-5, +5],
+    'T_cold_out': [-5, +5],
+    'delta_p_max_hot': [-0.10, +0.10],
+    'delta_p_max_cold': [-0.10, +0.10],
+}
+
+def perform_sensitivity_analysis(solution, inputs_nominal):
+    """
+    Sensitivity analysis workflow:
+    
+    For each parameter and variation:
+      1. Create perturbed inputs
+      2. Recalculate energy balance
+      3. Re-evaluate SAME design (don't re-optimize)
+      4. Calculate cost_change_pct and area_change_pct
+      5. Check if still feasible
+      6. Record results
+    
+    Returns: list[SensitivityResult]
+    
+    Output format:
+      m_dot_cold -10%: Cost -6.7%, Area -5.6% ✓ Feasible
+      m_dot_cold +10%: Cost +7.6%, Area +5.6% ✓ Feasible
+      T_hot_in -5°C: Cost +6.7%, Area +8.3% ✓ Feasible
+      ΔP_max -10%: ✗ INFEASIBLE (ΔP = 52 kPa > 45 kPa limit)
+    """
+
+
+--------------------------------------------------------------------------------
+WEEK 8: TESTING, VALIDATION & DOCUMENTATION
+--------------------------------------------------------------------------------
+
+WEEK 8: Final Testing & User Interface
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Comprehensive testing
+2. Validation against Problem 11.2
+3. User interface (CLI)
+4. Documentation
+5. Example runs
+
+Deliverables:
+
+# main.py
+"""Main entry point for GPHE optimizer"""
+
+def main():
+    """
+    Main workflow:
+    
+    1. Load synthetic catalog (324 configs)
+    2. Get user inputs:
+       - T_hot_in, T_hot_out
+       - T_cold_in, T_cold_out
+       - m_dot_cold
+       - delta_p_max_hot, delta_p_max_cold
+    3. Validate inputs
+    4. Calculate energy balance (m_dot_hot)
+    5. Select optimization mode (1/2/3)
+    6. Run optimization
+    7. Display results
+    8. Run sensitivity analysis (optional)
+    9. Export to CSV (optional)
+    """
+
+
+# output/report_generator.py
+"""Generate output reports"""
+
+def generate_console_report(solution, inputs):
+    """
+    Console output format:
+    
+    === CONFIGURATION ===
+    Plate size: Medium (0.5m × 1.2m)
+    Chevron angle: 45°
+    Plate spacing: 4 mm
+    Number of plates: 47 (odd)
+    
+    === PERFORMANCE ===
+    Heat duty: 752 kW
+    Total cost: $10,450
+      Material: $4,650 (44%)
+      Operating (NPV): $5,800 (56%)
+    Heat transfer area: 3.62 m²
+    Overall U: 2,950 W/m²K
+    
+    === PRESSURE DROPS ===
+    Hot side: 48.2 kPa ✓ (limit: 50 kPa)
+      Channel: 43.5 kPa (90%)
+      Port: 4.7 kPa (10%)
+    Cold side: 43.1 kPa ✓ (limit: 50 kPa)
+      Channel: 38.9 kPa (90%)
+      Port: 4.2 kPa (10%)
+    
+    === FLOW PARAMETERS ===
+    Velocities:
+      Hot: 1.8 m/s ✓
+      Cold: 1.2 m/s ✓
+    Reynolds:
+      Hot: 2,750 ✓
+      Cold: 1,450 ✓
+    
+    === SOLVER INFO ===
+    Convergence: ✓ Converged (5 iterations)
+    Feasibility: ✓ FEASIBLE
+    """
+
+def export_to_csv(solution, inputs, filename):
+    """
+    CSV export with all parameters:
+    PARAMETER,VALUE,UNIT
+    T_hot_in,90,°C
+    cost_total,10450,$
+    ... (complete list)
+    """
+
+
+# tests/test_validation.py
+"""Validate against Problem 11.2 from lecture notes"""
+
+def test_problem_11_2():
+    """
+    Problem 11.2 validation:
+    
+    Given:
+      T_hot_in = 90°C
+      T_hot_out = 75°C
+      T_cold_in = 15°C
+      T_cold_out = 45°C
+      m_dot_cold = 6 kg/s
+      
+      L_v = 1.6 m, L_w = 0.5 m
+      b = 6 mm, phi = 1.17, beta = 50°
+    
+    Expected results (within 10% tolerance):
+      h_hot ≈ 19,323 W/m²K
+      h_cold ≈ 9,223 W/m²K
+      U_f ≈ 2,975 W/m²K
+    
+    Validates that our implementation matches lecture notes
+    """
+
+
+# README.md
+"""
+GPHE Optimizer - Phase 1
+
+Overview:
+Automated design optimization tool for Gasketed Plate Heat Exchangers.
+
+Features:
+- 324 synthetic plate configurations
+- Brute force optimization (guaranteed global optimum)
+- Three optimization modes (min_cost, lexicographic, weighted)
+- Automatic sensitivity analysis
+- Validation against Problem 11.2
+
+Installation:
+  pip install -r requirements.txt
+
+Usage:
+  python main.py
+
+Input Parameters:
+- Hot/cold inlet/outlet temperatures (°C)
+- Cold mass flow rate (kg/s)
+- Maximum allowable pressure drops (Pa)
+
+Output:
+- Optimal plate configuration
+- Performance metrics (heat duty, U, NTU)
+- Pressure drops (channel + port)
+- Flow parameters (velocities, Re)
+- Total cost (material + operating NPV)
+- Sensitivity analysis results
+
+Phase 1 Limitations:
+- Fixed fluid properties (PG25 + Water only)
+- Synthetic catalog (324 configurations)
+- Single-pass counterflow only
+
+Runtime: ~30-60 seconds for full optimization
+Accuracy: Guaranteed global optimum (brute force)
+"""
+
+
+================================================================================
+PHASE 1 DELIVERABLES CHECKLIST
+================================================================================
+
+✓ Complete project structure
+✓ Fixed data tables (properties, Kumar coefficients, costs)
+✓ Synthetic catalog generator (324 configurations)
+✓ Energy balance calculator
+✓ Kumar correlation implementation
+✓ Heat transfer calculations
+✓ Pressure drop calculations
+✓ Iterative solver for N_plates
+✓ Cost model (material + NPV)
+✓ Complete design evaluator
+✓ Brute force optimizer
+✓ Three optimization modes
+✓ Sensitivity analysis
+✓ Console output and CSV export
+✓ Validation against Problem 11.2
+✓ User interface (CLI)
+✓ Documentation
+✓ Unit tests
+
+
+================================================================================
+PHASE 2: MANUFACTURER DATA & ANALYTICS (12 WEEKS)
+================================================================================
+
+Objectives:
+- Replace synthetic catalog with real manufacturer data
+- Web scraping from major GPHE suppliers
+- Database expansion to 500-1000 configurations
+- Analytics on optimization results
+- Pareto front visualization (Mode 4)
+
+
+--------------------------------------------------------------------------------
+WEEK 9-10: Web Scraping Infrastructure
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Identify target manufacturers
+   - Alfa Laval
+   - SWEP/Danfoss
+   - GEA
+   - Kelvion
+
+2. Scraping strategy
+   - Online configurators
+   - PDF technical documentation
+   - Product selection guides
+
+3. Data extraction tools
+   - BeautifulSoup for HTML
+   - Selenium for dynamic content
+   - tabula-py for PDF tables
+
+Deliverables:
+data/web_scraping/
+├── scraper_alfa_laval.py
+├── scraper_swep.py
+├── scraper_gea.py
+├── scraper_kelvion.py
+└── pdf_parser.py
+
+
+--------------------------------------------------------------------------------
+WEEK 11-12: Database Construction
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Standardize scraped data
+2. Validate against manufacturer specs
+3. Build unified database structure
+4. Data quality checks
+
+Deliverables:
+
+# Manufacturer catalog structure (already includes N_plates!)
+@dataclass
+class ManufacturerPlateModel:
+    """Real manufacturer plate configuration"""
+    model_name: str           # "Alfa Laval T20-BFG"
+    manufacturer: str         # "Alfa Laval"
+    
+    # Geometry (same as synthetic)
+    L_w: float
+    L_v: float
+    beta: float
+    b: float
+    P_c: float
+    phi: float
+    D_p: float
+    t: float
+    
+    # Available N_plates (manufacturer standard offerings)
+    N_plates: int             # Specific standard configuration
+    
+    # Additional manufacturer data
+    max_pressure: float       # Pa
+    max_temperature: float    # °C
+    material: str            # "Stainless Steel 316L", "Titanium", etc.
+    cost_per_plate: float    # $ (if available)
+
+# Database will have ~500-1000 entries like:
+# - Alfa Laval T20-BFG, beta=30°, N=20 plates
+# - Alfa Laval T20-BFG, beta=30°, N=40 plates
+# - Alfa Laval T20-BFG, beta=30°, N=60 plates
+# ... (same model, different N_plates)
+
+# Same optimization approach as Phase 1:
+# - Brute force over all configurations
+# - Each config already has N_plates
+# - Direct evaluation (no iteration)
+
+
+--------------------------------------------------------------------------------
+WEEK 13-14: Pareto Front (Mode 4)
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Implement non-dominated sorting
+2. Pareto front extraction from all feasible solutions
+3. Visualization (2D and 3D plots)
+4. Interactive selection
+
+Deliverables:
+
+# optimization/pareto.py
+
+def extract_pareto_front(all_feasible):
+    """
+    Extract non-dominated solutions
+    
+    For 2-objective (cost, area):
+      Solution A dominates B if:
+        cost_A ≤ cost_B AND area_A ≤ area_B
+        AND at least one strict inequality
+    
+    Returns: List of non-dominated solutions (Pareto front)
+    """
+
+def visualize_pareto_2d(pareto_front):
+    """2D scatter plot: Cost vs Area"""
+
+def visualize_pareto_3d(pareto_front):
+    """3D scatter plot: Cost vs Area vs max(ΔP)"""
+
+
+--------------------------------------------------------------------------------
+WEEK 15-16: Analytics Module
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Track optimization preferences
+2. Analyze most selected configurations
+3. Identify catalog gaps
+4. Generate insights report
+
+Deliverables:
+
+# analysis/catalog_analytics.py
+
+def analyze_selection_frequency(optimization_history):
+    """Which configs are selected most often?"""
+
+def identify_gaps(catalog, all_requests):
+    """What specs are requested but not available?"""
+
+def recommend_catalog_additions():
+    """What new plates should manufacturers add?"""
+
+
+--------------------------------------------------------------------------------
+WEEK 17-20: Integration & Testing
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Integration with Phase 1 codebase
+2. Comprehensive testing
+3. Performance optimization
+4. Documentation update
+
+
+================================================================================
+PHASE 3: CONTINUOUS OPTIMIZATION (R&D MODE) (10 WEEKS)
+================================================================================
+
+Objectives:
+- Continuous parameter optimization (not catalog-limited)
+- Genetic algorithm implementation
+- Find theoretical optimum
+- Custom plate design guidance
+
+
+--------------------------------------------------------------------------------
+WEEK 21-22: GA Implementation
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Chromosome design for continuous variables
+2. DEAP library integration
+3. Custom mutation/crossover operators
+4. Constraint handling
+
+Deliverables:
+
+# optimization/genetic_algorithm.py
+
+class ContinuousGPHEOptimizer:
+    """
+    GA for continuous optimization
+    
+    Chromosome: [L_w, L_v, β, b, P_c, φ, D_p, t, N_plates]
+    All as real numbers (continuous, not discrete)
+    
+    NOTE: N_plates is now also a continuous variable in Phase 3!
+    The GA will find optimal N_plates as a real number, 
+    then we round to nearest odd integer.
+    
+    Bounds:
+      0.1 ≤ L_w ≤ 1.0 m
+      0.5 ≤ L_v ≤ 3.0 m
+      25 ≤ β ≤ 65 degrees
+      0.002 ≤ b ≤ 0.008 m
+      0.005 ≤ P_c ≤ 0.015 m
+      1.15 ≤ φ ≤ 1.30
+      0.02 ≤ D_p ≤ 0.15 m
+      0.0004 ≤ t ≤ 0.0012 m
+      10 ≤ N_plates ≤ 200 (continuous, rounded to odd)
+    
+    Operators:
+      - Crossover: Simulated binary crossover (SBX)
+      - Mutation: Polynomial mutation
+      - Selection: Tournament selection
+      - Constraint: Force N_plates to odd integer after evaluation
+    
+    Population: 200
+    Generations: 500
+    
+    Returns: Theoretical optimum (may not match any catalog)
+    """
+
+
+--------------------------------------------------------------------------------
+WEEK 23-24: Nearest Catalog Matching
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Find nearest standard plate to theoretical optimum
+2. Gap analysis (theoretical vs available)
+3. Custom design recommendations
+
+Deliverables:
+
+# optimization/catalog_matching.py
+
+def find_nearest_catalog_match(theoretical_optimum, catalog):
+    """
+    Find closest available plate to theoretical optimum
+    
+    Distance metric:
+      d = sqrt(Σ w_i × (param_i - optimal_i)²)
+    
+    Weighted by parameter importance
+    """
+
+def gap_analysis(theoretical, nearest_catalog):
+    """
+    Quantify performance gap:
+    - Cost difference
+    - Area difference
+    - Efficiency loss
+    """
+
+def recommend_custom_design(theoretical_optimum):
+    """
+    Generate custom plate design specification:
+    
+    "Theoretical optimum found:
+      L_w = 0.523 m
+      L_v = 1.847 m
+      β = 52.3°
+      b = 4.2 mm
+      ...
+      
+    Nearest catalog match:
+      Config ID: 247 (Medium, β=50°, ...)
+      Performance gap: -3.2% cost, +2.1% area
+      
+    Recommendation:
+      Consider custom plate design with:
+        - Chevron angle 52-53°
+        - Plate spacing 4.0-4.5 mm
+      Expected improvement: ~5% cost reduction"
+    """
+
+
+--------------------------------------------------------------------------------
+WEEK 25-28: Integration & Validation
+--------------------------------------------------------------------------------
+
+Tasks:
+1. Mode integration (Phase 3 as advanced mode)
+2. Validation against catalog solutions
+3. Documentation
+4. Research publication preparation
+
+
+================================================================================
+COMPLETE PROJECT TIMELINE
+================================================================================
+
+Phase              Duration    Deliverables
+--------------------------------------------------------------------------------
+Phase 1            8 weeks     Core optimizer, 3 modes, sensitivity, validation
+Phase 2            12 weeks    Manufacturer data, analytics, Pareto front
+Phase 3            10 weeks    Continuous optimization, GA, custom design
+--------------------------------------------------------------------------------
+Total              30 weeks    Complete GPHE design ecosystem
+
+
+================================================================================
+TECHNOLOGY STACK
+================================================================================
+
+Core:
+- Python 3.9+
+- NumPy (numerical calculations)
+- dataclasses (data structures)
+
+Optimization:
+- DEAP (genetic algorithms, Phase 3)
+
+Data:
+- BeautifulSoup4 (web scraping)
+- Selenium (dynamic content)
+- tabula-py (PDF parsing)
+- pandas (data manipulation)
+
+Visualization:
+- matplotlib (Pareto plots)
+- plotly (interactive 3D)
+
+Testing:
+- pytest
+- pytest-cov (coverage)
+
+Documentation:
+- Sphinx
+- Markdown
+
+
+================================================================================
+SUCCESS METRICS
+================================================================================
+
+Phase 1:
+✓ Runtime < 3 minutes for full optimization (~2,268 configs)
+✓ Guaranteed global optimum (brute force)
+✓ Validation within 10% of Problem 11.2
+✓ All 3 modes functional
+✓ Complete sensitivity analysis
+✓ N_plates correctly included in catalog
+
+Phase 2:
+✓ 500+ manufacturer configurations
+✓ Runtime < 3 minutes
+✓ Pareto front with 10-15 solutions
+✓ Analytics dashboard
+
+Phase 3:
+✓ Theoretical optimum within 5% of best catalog
+✓ GA convergence < 10 minutes
+✓ Custom design recommendations
+✓ Research paper publication
+
+
+================================================================================
+RISK MITIGATION
+================================================================================
+
+Risk                          Mitigation
+--------------------------------------------------------------------------------
+Convergence failure           Robust initial guess + fallback strategies
+No feasible solutions         Input validation + constraint relaxation
+Slow performance              Profile code + optimize hotspots
+Scraping blocked              Respect robots.txt + rate limiting + manual
+Inaccurate Kumar coeffs       Validate against multiple sources
+
+
+================================================================================
+FUTURE ENHANCEMENTS (Beyond Phase 3)
+================================================================================
+
+1. Multi-fluid support (not just PG25 + Water)
+2. CoolProp integration (accurate property calculations)
+3. Multi-pass arrangements (2-pass, 3-pass, etc.)
+4. Mixed plate configurations (different chevron angles)
+5. GUI interface (web-based dashboard)
+6. API endpoint (integrate with other tools)
+7. Machine learning (predict optimal config from inputs)
+8. Uncertainty quantification (Monte Carlo)
+
+
+================================================================================
+END OF ROADMAP
+================================================================================
+
+This roadmap provides:
+✓ Complete technical specifications
+✓ Week-by-week implementation plan
+✓ Detailed code structure
+✓ Testing strategy
+✓ Validation approach
+✓ Three-phase development path
+✓ Technology stack
+✓ Success metrics
+✓ Risk mitigation
+
+Implementation can begin immediately following this roadmap.
